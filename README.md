@@ -36,6 +36,7 @@ A especialização cobre essas lacunas com um processo de modelagem de ameaças.
 | [`agent/persona.md`](agent/persona.md) | Ganhou a faceta **Arquitetura e ameaças**: contexto antes do comando, sem alarmismo, sem promessa de risco zero. |
 | [`AGENTS.md`](AGENTS.md) | Nova linha na tabela de skills, novo arquivo de conhecimento e uma regra de **segurança por design**. |
 | [`lab/system-description.md`](lab/system-description.md) | Descrição do **StudyHub**, sistema fictício usado nos testes, com decisões em aberto e sem dados reais. |
+| [`lab/threat-model.md`](lab/threat-model.md) | Modelo de ameaças completo do StudyHub no formato da skill, com rastreabilidade e risco residual. |
 | [`docs/glossary.md`](docs/glossary.md) | Ganhou termos de modelagem de ameaças: STRIDE, fronteira de confiança, DFD, risco residual e a diferença entre ameaça, vulnerabilidade e risco. |
 | [`evidence/`](evidence/) | Transcripts dos testes com o Hermes, incluindo a linha de base, a modelagem com a skill e as rodadas de revisão. |
 
@@ -227,7 +228,8 @@ Qualquer harness compatível com `AGENTS.md` funciona (Antigravity, Claude Code,
 │   ├── portfolio-review/
 │   └── ai-builder-path/
 ├── lab/
-│   └── system-description.md
+│   ├── system-description.md
+│   └── threat-model.md
 ├── evidence/
 │   └── ...
 └── docs/

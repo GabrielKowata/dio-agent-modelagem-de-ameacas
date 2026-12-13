@@ -134,6 +134,15 @@ Defesa em profundidade combina camadas. Se uma falhar, a outra ainda reduz o imp
 - Segredo em repositório ou variável pública.
 - Dependência desatualizada.
 
+### Assistentes e recursos de IA (LLM)
+
+- Prompt injection via documentos, comentários ou entradas externas.
+- Vazamento entre usuários em histórico, cache ou índice vetorial (RAG) compartilhado.
+- Excesso de privilégios: modelo com acesso a ferramentas, banco ou rede sem restrição.
+- Saída do modelo renderizada como HTML/conteúdo ativo ou resposta inventada sem verificação.
+- Retenção indevida de prompts e documentos em provedor externo ou logs de telemetria.
+- Exaustão de inferência e custo por falta de limites de tamanho, taxa e concorrência.
+
 ## Perguntas que ajudam a destravar
 
 - Quem são os atores e o que cada um pode fazer?

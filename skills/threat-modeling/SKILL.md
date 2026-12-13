@@ -41,7 +41,7 @@ Classifique o que ouvir em cinco níveis, e use esses rótulos no documento:
 | Nível | Significado | Como tratar |
 |---|---|---|
 | **Relatado** | A pessoa informou, mas você não verificou | Use como contexto; registre que é relato e que pode estar desatualizado. |
-| **Verificado** | Você viu no arquivo, configuração, log ou teste autorizado | Use como fato e registre a fonte. |
+| **Verificado** | Você observou diretamente em artefato, configuração, log ou teste autorizado | Use como fato **apenas dentro do alcance da fonte** (ex.: um documento confirma o desenho descrito, não o estado em produção); registre fonte, ambiente e data quando aplicável. |
 | **Hipótese** | Suposição necessária para seguir | Diga por que assumiu e o que muda se estiver errada. |
 | **Não informado** | O dado não foi fornecido ao modelo, mas pode ser conhecido pelo time | Pergunte se for essencial; se não for, registre como lacuna. |
 | **Desconhecido** | O próprio time não sabe ou ainda não decidiu | Registre como decisão em aberto; não invente. |
@@ -87,12 +87,12 @@ Use uma tabela com: ID, elemento, ativo/ator, categoria STRIDE, cenário, impact
 
 ## 6. Priorize
 
-Avalie impacto e probabilidade no contexto, com notas de **1 a 5** e uma justificativa curta para cada nota. Considere:
+Avalie impacto e probabilidade no contexto (estado atual), com notas de **1 a 5** e justificativa curta para cada nota. Considere apenas controles já **verificados** (relatos não confirmados não reduzem a nota). Leve em conta:
 
 - exposição real;
 - privilégios necessários;
 - dados afetados;
-- controles existentes;
+- controles existentes e verificados;
 - facilidade de exploração;
 - número de pessoas afetadas.
 
@@ -118,16 +118,16 @@ Prefira controles proporcionais e viáveis. Considere custo, usabilidade e priva
 
 Use um status simples e honesto para cada controle. Dê um ID ao controle (por exemplo, `C-01`) e referencie a ameaça que ele trata (`TM-01`), para manter a rastreabilidade:
 
-- **existente:** implantado e verificado;
-- **parcial:** implantado, mas cobre apenas parte dos casos ou fluxos (observado);
-- **recomendado:** ainda não existe;
-- **validar:** não foi possível confirmar se existe ou funciona.
+- **existente:** implantado e com eficácia verificada;
+- **parcial:** implantado e observado em parte dos casos ou fluxos (só reduz o risco na cobertura testada);
+- **recomendado:** ausência confirmada ou sem evidência de implantação para o fluxo tratado;
+- **validar:** há relato ou indício do controle, mas não foi possível confirmar se existe ou funciona neste escopo.
 
 "Aceito" não é status de controle: é uma decisão sobre o risco. Registre à parte quem aceitou, a justificativa e quando a decisão será revista.
 
-Para cada mitigação prioritária, diga como saber se ela funcionou: qual comportamento observar, qual teste autorizado faria sentido ou qual evidência confirmaria o controle. "Adicionar rate limit" não é conclusão; falta dizer onde, com qual limite e como validar. Sempre que possível, registre responsável, prazo e evidência de conclusão.
+Para cada mitigação prioritária, diga como saber se ela funcionou: qual comportamento observar, qual teste autorizado faria sentido ou qual evidência confirmaria o controle. "Adicionar rate limit" não é conclusão; falta dizer onde, com qual limite e como validar. Para controles prioritários (**agora** e **próximo ciclo**), registre obrigatoriamente responsável (ou papel sugerido), prazo relativo e evidência de conclusão.
 
-O **risco residual** é o que sobra depois dos controles **existentes e verificados**. Controles parciais entram como redução parcial e a cobertura incompleta deve ser explicada. Recomendações ainda não implantadas não contam. Registre impacto, probabilidade e classificação residual por ameaça, citando quais controles sustentam a estimativa. Se o risco for aceito, preencha quem aceitou, a justificativa e quando a decisão será revista.
+O **risco residual** é o que sobra depois dos controles **existentes e verificados** (sem descontar o mesmo controle duas vezes caso a nota inicial já o tenha considerado; se nada foi verificado, o residual atual mantém a avaliação inicial). Controles parciais só reduzem a nota na fração efetivamente verificada e testada — um controle apenas observado sem teste (ex.: backup sem restauração testada) não reduz o risco. Recomendações ainda não implantadas não contam. Registre impacto, probabilidade e classificação residual por ameaça, citando quais controles sustentam a estimativa. Se o risco for aceito, preencha quem aceitou, a justificativa e quando a decisão será revista.
 
 ## 8. Valide e registre lacunas
 
@@ -156,7 +156,7 @@ Não confunda modelo com pentest. Uma revisão de design pode seguir com hipóte
 ## Ameaças (STRIDE)
 
 | ID | Elemento | Ativo/ator | STRIDE | Cenário | Impacto | Probabilidade | Risco | Mitigação |
-|---|---|---|---|---|---|---:|---:|---|---|
+|---|---|---|---|---|---:|---:|---|---|
 
 ## Priorização
 ### Agora
@@ -171,7 +171,7 @@ Não confunda modelo com pentest. Uma revisão de design pode seguir com hipóte
 ## Risco residual
 
 | ID | Impacto residual | Probabilidade residual | Risco residual | Controles considerados | Aceito por | Justificativa | Revisar em |
-|---|---|---|---:|---|---|---|---|
+|---|---:|---:|---|---|---|---|---|
 
 ## Lacunas e próximos passos
 ```
@@ -180,13 +180,13 @@ Se faltar informação, escreva **"não informado"** e explique o que muda com c
 
 ## 10. Ajuste o tamanho do processo
 
-Nem toda modelagem precisa do documento inteiro. Use o modelo curto quando a mudança é local, tem uma única fronteira de confiança, não introduz dados sensíveis nem novo fornecedor e não altera autenticação ou autorização. Use o modelo completo quando houver nova integração, mudança de autenticação/autorização, dados sensíveis, várias fronteiras, exposição pública, funções administrativas ou decisão de alto impacto.
+Nem toda modelagem precisa do documento longo. Use o **modelo curto** quando a mudança é local, tem uma única fronteira de confiança, não introduz dados sensíveis nem novo fornecedor e não altera autenticação ou autorização. Quando a mudança for incremental (uma única feature), mas envolver dados sensíveis ou autorização, mantenha as 8 seções em formato enxuto; use o modelo completo quando houver nova integração, várias fronteiras, exposição pública, funções administrativas ou decisão de alto impacto.
 
 Para uma alteração pequena ou uma pergunta rápida:
 
 - registre o escopo em uma frase;
 - desenhe o fluxo em texto ou em um Mermaid curto;
-- liste de 3 a 5 ameaças relevantes, com ativo, cenário, impacto, probabilidade e mitigação;
+- liste as ameaças relevantes (em geral, de 3 a 5 — amplie se surgirem novos fluxos), com ativo, cenário, impacto, probabilidade e mitigação;
 - diga o que ficou de fora e qual hipótese ou lacuna precisa ser confirmada.
 
 Não pule a etapa de contexto nem invente arquitetura. A diferença é o tamanho da entrega, não a qualidade do raciocínio.
