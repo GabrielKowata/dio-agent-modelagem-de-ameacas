@@ -169,7 +169,7 @@ Os transcripts completos estão em [`evidence/`](evidence/):
     <summary>Ver captura de tela</summary>
 
     ![09-modelo-curto](evidence/images/09-modelo-curto.png)
-    </details
+    </details>
 
 Os testes foram executados no **Hermes**, com o modelo `hermes-4-405b` pelo Nous Portal (free tier). A linha de base usou o DIO Agent original, sem a skill nova.
 
