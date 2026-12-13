@@ -1,0 +1,407 @@
+== Teste com a skill threat-modeling: primeiro contato ==
+
+PROMPT:
+Quero construir o StudyHub descrito em lab/system-description.md. Faça uma modelagem de ameaças antes de eu começar a codar. Se faltar contexto, me pergunte uma coisa por vez. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+A modelagem deve cobrir só o MVP do lançamento ou também o compartilhamento por link público, que está planejado para depois? Eu recomendo incluir o link, porque ele muda a exposição dos PDFs e algumas decisões de segurança ainda estão em aberto.
+
+PROMPT (continuação):
+O link público entra no escopo, porque é a próxima feature e quero decidir o design antes de codar. O modelo precisa apoiar a revisão de design antes do lançamento do MVP.
+
+RESPOSTA:
+Escopo: revisão de design antes do lançamento do MVP, incluindo o compartilhamento por link público. Vou tratar o que está em lab/system-description.md como verificado na descrição do laboratório — não como configuração verificada de um sistema em execução.
+
+Visão do fluxo para validar
+
+- Alunos e instrutores usam o navegador → React → HTTPS → Nginx/API Node.js.
+- A API lê e grava contas, trilhas, comentários, progresso, anotações privadas, denúncias e assinaturas no PostgreSQL; usa Redis para sessão e rate limit.
+- Upload: navegador → API → object storage. Leitura de PDF: navegador → URL do bucket. O bucket está descrito como público.
+- Login Google: navegador/API ↔ Google OAuth. Recuperação e confirmação de conta: API → provedor de e-mail → usuário.
+- Assinatura: API ↔ gateway de pagamento. O cartão não fica armazenado no StudyHub.
+- Administrador e suporte usam a aplicação; o suporte deve consultar dados sem alterar conteúdo.
+- Operação: equipe desenvolvedora → SSH → VM; deploy manual. Logs vão ao serviço de logs do provedor; backup diário do PostgreSQL fica no mesmo provedor.
+
+Para o link público planejado, o destinatário sem conta acessará um material por um link. O mecanismo de validação do link, o caminho de leitura e as opções de expiração, revogação e download ainda não estão definidos. Não vou presumir que esse fluxo passe pela API nem que o link seja equivalente à URL atual do bucket.
+
+Fronteiras principais: internet ↔ aplicação; aplicação ↔ PostgreSQL/Redis/object storage; aplicação ↔ Google/e-mail/gateway; VM ↔ serviço de logs e armazenamento de backup; equipe ↔ VM por SSH; usuário comum ↔ funções de instrutor/admin/suporte.
+
+Esse desenho representa o sistema que você quer revisar? Em especial, o acesso por link deve permitir leitura sem login, mas você ainda quer decidir se será visualização, download, expiração e revogação?
+
+PROMPT (continuação):
+Sim, o desenho está correto. Pode seguir para os ativos, as ameaças e as mitigações. Entregue o modelo completo no formato da skill.
+
+RESPOSTA:
+ESCOPO E OBJETIVO
+
+Revisar o design do StudyHub antes do lançamento do MVP, incluindo a feature planejada de compartilhamento por link público. O objetivo é priorizar decisões e controles antes da implementação.
+
+PREMISSAS E LIMITES
+
+Relatado, verificado, hipótese, não informado e desconhecido
+
+- Verificado na descrição: arquitetura, funções, papéis e controles descritos em lab/system-description.md. Isso confirma o conteúdo do laboratório, não o estado de um sistema em execução.
+- Relatado: você confirmou que o fluxo apresentado representa o sistema e que o link público está no escopo.
+- Hipótese: materiais enviados por alunos podem conter dados pessoais de terceiros, como a descrição alerta. O impacto real depende do conteúdo enviado.
+- Desconhecido: desenho do link público — expiração, revogação, visualização versus download e como o acesso será validado.
+- Não informado: volume esperado, controles efetivos nos endpoints, detalhes de validação OAuth e pagamento, auditoria administrativa, política de retenção e validação jurídica da LGPD.
+- Limites: não analisei código, configuração de nuvem ou contratos com fornecedores. As probabilidades são estimativas de design, não resultados de testes. Não há risco aceito informado.
+
+VISÃO DO SISTEMA
+
+Atores
+
+- Visitante, aluno e destinatário do link público sem conta.
+- Instrutor, administrador e suporte.
+- Equipe desenvolvedora com acesso à VM.
+- Google OAuth, provedor de e-mail, gateway de pagamento e serviços de nuvem/logs.
+
+Ativos e dados
+
+1. Contas e sessões: e-mail, hash de senha, papel e JWT. Confidencialidade e controle de acesso.
+2. Conteúdo: trilhas, PDFs, comentários e denúncias. Confidencialidade, integridade e disponibilidade.
+3. Dados privados de estudo: progresso e anotações. Confidencialidade e integridade.
+4. Assinaturas: identificador no gateway, plano e histórico de cobrança. Integridade e confidencialidade.
+5. Administração e suporte: permissões e dados consultados ou alterados. Integridade, confidencialidade e rastreabilidade.
+6. Infraestrutura: credenciais, VM, banco, Redis, bucket, logs e backups. Confidencialidade, integridade e disponibilidade.
+7. Disponibilidade do serviço: login, leitura, upload e cobrança.
+
+Fluxo de dados (Mermaid)
+
+flowchart LR
+  subgraph Internet["Fronteira: Internet"]
+    U["Visitantes, alunos, instrutores, admin e suporte"]
+    R["Destinatário sem conta"]
+  end
+
+  subgraph App["Fronteira: VM do StudyHub"]
+    SPA["React SPA"]
+    N["Nginx"]
+    API["API Node.js/Express"]
+    PG[("PostgreSQL")]
+    Redis[("Redis")]
+  end
+
+  subgraph Cloud["Fronteira: serviços de nuvem"]
+    OBJ[("Object storage / PDFs")]
+    LOG["Serviço de logs"]
+    BK["Backup PostgreSQL"]
+  end
+
+  Google["Google OAuth"]
+  Email["Provedor de e-mail"]
+  Pay["Gateway de pagamento"]
+
+  U --> SPA -->|HTTPS| N --> API
+  API <--> PG
+  API <--> Redis
+  API -->|upload| OBJ
+  SPA -->|leitura pela URL atual| OBJ
+  API <--> Google
+  API --> Email
+  API <--> Pay
+  API --> LOG
+  PG --> BK
+
+  R -.->|link público planejado; mecanismo a definir| API
+  API -.->|acesso ao material: desenho a definir| OBJ
+
+Fluxo textual: hoje, o navegador acessa a API por HTTPS; a API usa PostgreSQL, Redis e serviços externos. O upload passa pela API, mas a leitura de PDFs usa URL do bucket, descrito como público. O destinatário sem conta e o caminho de validação do futuro link ainda precisam de uma decisão de design.
+
+Fronteiras de confiança
+
+- Internet ↔ aplicação e API.
+- API ↔ PostgreSQL, Redis e object storage.
+- Aplicação ↔ Google, provedor de e-mail e gateway.
+- Aplicação ↔ serviço de logs e armazenamento de backup.
+- Equipe ↔ VM por SSH.
+- Usuário comum ↔ funções de instrutor, administrador e suporte.
+- Dono do material ↔ destinatário sem conta pelo futuro link público.
+
+AMEAÇAS (STRIDE)
+
+Escala: impacto e probabilidade de 1 a 5. A classificação usa a matriz da skill. Cenários condicionais ou não confirmados estão identificados como tal.
+
+ID: TM-01
+Elemento: API e autorização
+Ativo/ator: Contas, conteúdo; aluno/instrutor
+STRIDE: Elevation of Privilege (E)
+Cenário: A API usa o papel do JWT por até sete dias. Se um papel mudar ou uma conta privilegiada for comprometida, o token pode continuar autorizando ações até expirar; a descrição também diz que sessões não são revogáveis diretamente.
+Impacto: 5 — pode expor ou alterar dados de vários usuários.
+Probabilidade: 4 — tokens longos e sem revogação descrita.
+Risco: CRÍTICO.
+Mitigação: C-01.
+
+ID: TM-02
+Elemento: Bucket de PDFs
+Ativo/ator: Conteúdo e dados de terceiros; qualquer pessoa com acesso à URL
+STRIDE: Information Disclosure (I)
+Cenário: O bucket permite leitura pública. PDFs podem ser acessados fora do contexto de autorização da aplicação; o conteúdo pode incluir dados pessoais.
+Impacto: 4 — exposição de materiais e dados pessoais.
+Probabilidade: 5 — leitura pública declarada.
+Risco: CRÍTICO.
+Mitigação: C-02.
+
+ID: TM-03
+Elemento: Link público planejado
+Ativo/ator: PDFs e privacidade do dono; destinatário e quem receber o link
+STRIDE: Information Disclosure (I), Elevation of Privilege (E)
+Cenário: Um link sem escopo claro, expiração ou revogação pode circular além do esperado. Se o acesso depender de URL pública do bucket, revogar o link pode não revogar o acesso ao objeto. O mecanismo ainda não foi decidido.
+Impacto: 4 — exposição não intencional do material.
+Probabilidade: 4 — feature próxima e decisões abertas.
+Risco: CRÍTICO.
+Mitigação: C-02, C-03.
+
+ID: TM-04
+Elemento: SPA e conteúdo de usuários
+Ativo/ator: Sessões e contas; aluno/instrutor
+STRIDE: Spoofing (S), Information Disclosure (I)
+Cenário: Se comentários ou outros conteúdos forem exibidos como conteúdo ativo sem tratamento seguro, um script malicioso poderia atingir usuários. O JWT no localStorage aumenta o impacto se houver execução de script na origem da aplicação. A sanitização não foi informada.
+Impacto: 4 — sessão pode ser usada para agir como a vítima.
+Probabilidade: 3 — depende de falha de renderização ou script injetado.
+Risco: ALTO.
+Mitigação: C-04.
+
+ID: TM-05
+Elemento: Upload e entrega de PDFs
+Ativo/ator: Usuários, conteúdo e disponibilidade
+STRIDE: Tampering (T), Denial of Service (D)
+Cenário: A descrição informa validação de extensão e tamanho, mas não de conteúdo real. Arquivos perigosos, malformados ou exibidos em contexto inadequado podem afetar usuários ou consumir recursos. A validação efetiva e a forma de entrega não foram verificadas.
+Impacto: 4 — impacto em usuários ou serviço.
+Probabilidade: 3 — upload é uma função exposta; controles detalhados não informados.
+Risco: ALTO.
+Mitigação: C-05.
+
+ID: TM-06
+Elemento: Login, Google OAuth e recuperação
+Ativo/ator: Contas e sessões; visitantes
+STRIDE: Spoofing (S)
+Cenário: Falhas na verificação de identidade, associação de contas pelo e-mail ou recuperação de senha podem permitir tomada de conta. A descrição informa token de recuperação de uso único e associação por e-mail, mas não detalha validação de e-mail verificado, proteção contra abuso nem revogação de sessões após recuperação.
+Impacto: 4 — acesso a conta e dados privados.
+Probabilidade: 3 — controles existem na descrição, implementação não verificada.
+Risco: ALTO.
+Mitigação: C-06.
+
+ID: TM-07
+Elemento: Painel admin e suporte
+Ativo/ator: Dados de usuários, conteúdo e denúncias
+STRIDE: Elevation of Privilege (E), Information Disclosure (I), Repudiation (R)
+Cenário: Permissões de suporte não estão definidas além de “consultar”. Sem escopo mínimo por chamado e registro de consultas, um acesso pode expor dados além do necessário ou ser difícil de investigar. MFA administrativa também não existe conforme a descrição.
+Impacto: 4 — exposição ou alteração de dados em escala.
+Probabilidade: 3 — acesso privilegiado existe; granularidade e auditoria não informadas.
+Risco: ALTO.
+Mitigação: C-07, C-12.
+
+ID: TM-08
+Elemento: SSH, VM e segredos
+Ativo/ator: Todos os dados e serviços; equipe e terceiros
+STRIDE: Spoofing (S), Tampering (T), Information Disclosure (I), Denial of Service (D)
+Cenário: Uma chave SSH compartilhada, deploy manual e credenciais em .env na VM ampliam o impacto de comprometimento ou uso indevido. A VM hospeda vários componentes do sistema.
+Impacto: 5 — comprometimento pode afetar dados e disponibilidade amplamente.
+Probabilidade: 3 — acesso concentrado e segredos na VM são descritos; exposição externa não informada.
+Risco: ALTO.
+Mitigação: C-08, C-12.
+
+ID: TM-09
+Elemento: Backup e recuperação
+Ativo/ator: Dados do PostgreSQL; equipe/operador de nuvem
+STRIDE: Denial of Service (D), Tampering (T), Information Disclosure (I)
+Cenário: Backup diário no mesmo provedor, sem teste de restauração descrito, pode não recuperar o serviço após exclusão, falha ou incidente que afete produção e backup. A confidencialidade dos backups também precisa ser confirmada.
+Impacto: 5 — perda de dados e indisponibilidade prolongada.
+Probabilidade: 3 — backup existe na descrição, mas recuperação e isolamento não foram testados.
+Risco: ALTO.
+Mitigação: C-09.
+
+ID: TM-10
+Elemento: Integração de pagamento
+Ativo/ator: Assinatura e cobrança; usuário e gateway
+STRIDE: Tampering (T), Repudiation (R)
+Cenário: Se o estado premium depender de dados controlados pelo cliente ou de notificações sem validação, alguém poderia obter ou perder indevidamente acesso pago, ou gerar inconsistência de cobrança. O fluxo de confirmação e eventuais webhooks não foram informados.
+Impacto: 3 — impacto financeiro e de acesso.
+Probabilidade: 3 — integração existe; mecanismo de confirmação desconhecido.
+Risco: MÉDIO.
+Mitigação: C-10.
+
+ID: TM-11
+Elemento: Dados e ciclo de vida
+Ativo/ator: Dados pessoais, anotações e materiais; usuários/terceiros
+STRIDE: Information Disclosure (I), Tampering (T)
+Cenário: Sem política definida de retenção e exclusão, dados podem permanecer além do necessário. Materiais podem conter dados de terceiros; a necessidade de moderação e o atendimento à LGPD ainda não foram confirmados.
+Impacto: 4 — exposição, uso ou retenção inadequada de dados.
+Probabilidade: 3 — lacunas de política são explícitas.
+Risco: ALTO.
+Mitigação: C-11.
+
+ID: TM-12
+Elemento: Logs e ações privilegiadas
+Ativo/ator: Integridade e rastreabilidade; administradores/suporte
+STRIDE: Repudiation (R)
+Cenário: Logs de acesso e erro existem na descrição, mas não está informado se registram alterações administrativas, consultas de suporte, concessão de papéis e decisões de cobrança. Sem isso, pode ser difícil atribuir ou investigar ações.
+Impacto: 3 — dificulta resposta e responsabilização.
+Probabilidade: 3 — logging operacional descrito; trilha de auditoria não informada.
+Risco: MÉDIO.
+Mitigação: C-12.
+
+ID: TM-13
+Elemento: API, upload e VM única
+Ativo/ator: Disponibilidade; usuários
+STRIDE: Denial of Service (D)
+Cenário: Uploads grandes, abuso de endpoints ou picos de acesso podem esgotar recursos compartilhados da VM. Redis é citado para rate limit, mas limites aplicados e capacidade esperada não foram informados; não há CDN dedicada.
+Impacto: 3 — indisponibilidade do MVP.
+Probabilidade: 3 — exposição pública e limites/capacidade desconhecidos.
+Risco: MÉDIO.
+Mitigação: C-13.
+
+PRIORIZAÇÃO
+
+Agora
+
+1. TM-02 e TM-03 — PDFs e compartilhamento (Crítico): decidir o modelo de acesso e deixar de depender de leitura pública do bucket para conteúdo que deveria ser controlado. O link público precisa ter permissões e ciclo de vida definidos.
+2. TM-01 — autorização (Crítico): definir autorização no servidor, revogação e duração de sessões para ações privilegiadas. Não usar apenas o estado da interface como barreira.
+3. TM-06 e TM-07 — contas e acesso privilegiado (Alto): confirmar fluxos de identidade e recuperação; limitar suporte e proteger funções administrativas.
+4. TM-08 e TM-09 — operação e recuperação (Alto): eliminar a chave compartilhada, proteger segredos e provar que backups podem ser restaurados.
+5. TM-11 — dados e privacidade (Alto): definir minimização, retenção, exclusão e tratamento de PDFs com dados de terceiros antes de habilitar o compartilhamento.
+
+Próximo ciclo
+
+- TM-04 e TM-05: revisar renderização de conteúdo não confiável, sessão, upload e entrega dos PDFs.
+- TM-10 e TM-12: validar a integração de cobrança e estabelecer auditoria de ações privilegiadas.
+- TM-13: dimensionar limites de upload e requisição e observar o comportamento em carga compatível com o lançamento.
+
+Monitorar
+
+- Volume real, padrões de abuso e disponibilidade após o lançamento.
+- Mudanças no provedor de nuvem, integrações e dados armazenados.
+- Necessidade de revisão do modelo após incidentes, lançamento do link ou alteração de autenticação e autorização.
+
+MITIGAÇÕES E CONTROLES
+
+C-01 | Ameaças: TM-01, TM-04
+Tipo: Prevenção; resposta
+Ação: Fazer a API verificar papel e autorização em cada operação; definir expiração e revogação de sessões; proteger funções administrativas com MFA. Definir como invalidar sessões após mudança de papel, senha ou suspeita de comprometimento.
+Status: Recomendado
+Responsável: Desenvolvimento
+Prazo: Antes do lançamento
+Evidência: Testes autorizados mostram que mudança de papel/revogação bloqueia tokens antigos e que cada rota valida autorização no servidor.
+
+C-02 | Ameaças: TM-02, TM-03
+Tipo: Prevenção
+Ação: Tornar privado o bucket de materiais controlados. Servir conteúdo autorizado por mecanismo de acesso temporário ou pela aplicação, conforme decisão de arquitetura. Separar material explicitamente público de material privado.
+Status: Recomendado
+Responsável: Desenvolvimento
+Prazo: Antes de publicar PDFs
+Evidência: Configuração do bucket revisada e teste autorizado confirma que um objeto privado não é acessível sem a autorização prevista.
+
+C-03 | Ameaça: TM-03
+Tipo: Prevenção; detecção; resposta
+Ação: Antes de codar, decidir se o link permite visualizar, baixar ou ambos; se exige consentimento; sua validade; como revogar; e o que acontece com cópias já baixadas. Tratar o link como credencial: limitar escopo, evitar exposição em logs/referrers e registrar criação, uso e revogação.
+Status: Recomendado
+Responsável: Produto + desenvolvimento
+Prazo: Antes de implementar a feature
+Evidência: Decisão registrada; testes confirmam escopo, expiração e revogação. Documentar que revogar acesso não apaga cópias já baixadas.
+
+C-04 | Ameaça: TM-04
+Tipo: Prevenção; detecção
+Ação: Tratar comentários e outros conteúdos como não confiáveis: renderização segura, política de segurança de conteúdo e revisão do armazenamento do JWT. Escolher estratégia de sessão que reduza roubo de token sem ignorar riscos de CSRF.
+Status: Recomendado
+Responsável: Desenvolvimento
+Prazo: Antes do lançamento
+Evidência: Revisão de implementação e testes autorizados de conteúdo confirmam que entrada não executa scripts e que a política de sessão está aplicada.
+
+C-05 | Ameaça: TM-05
+Tipo: Prevenção; resposta
+Ação: Validar o conteúdo real do arquivo, limitar frequência e volume, isolar uploads antes da publicação e escolher entrega segura para PDFs. Escapar nomes de arquivo na interface. Definir procedimento para retirar material denunciado ou suspeito.
+Status: Recomendado
+Responsável: Desenvolvimento + produto
+Prazo: Antes de habilitar upload público
+Evidência: Testes com arquivos de tipos/extensões divergentes e arquivo inválido são rejeitados ou mantidos em quarentena; limites e procedimento de remoção documentados.
+
+C-06 | Ameaça: TM-06
+Tipo: Prevenção; detecção; resposta
+Ação: Validar o fluxo OAuth e a associação de contas; confirmar a identidade e o e-mail segundo o protocolo usado; proteger recuperação contra abuso e revogar sessões após recuperação ou comprometimento.
+Status: Validar
+Responsável: Desenvolvimento
+Prazo: Antes do lançamento
+Evidência: Revisão do fluxo e testes autorizados cobrem associação, recuperação, uso único/expiração e invalidação de sessão.
+
+C-07 | Ameaças: TM-07, TM-11
+Tipo: Prevenção; detecção
+Ação: Definir um papel de suporte com acesso mínimo, limitado ao necessário para o chamado e sem alteração de conteúdo. Exigir justificativa, limitar duração do acesso e registrar consultas privilegiadas. Aplicar MFA a contas privilegiadas.
+Status: Recomendado
+Responsável: Produto + desenvolvimento
+Prazo: Antes do lançamento
+Evidência: Matriz de permissões aprovada e testes confirmam que suporte não altera conteúdo nem acessa dados fora do escopo definido.
+
+C-08 | Ameaça: TM-08
+Tipo: Prevenção; detecção; resposta
+Ação: Substituir a chave SSH compartilhada por identidades individuais; reduzir privilégios; controlar e rotacionar segredos; revisar acesso à VM e processo de deploy. Definir contenção e rotação em caso de exposição de segredo.
+Status: Recomendado
+Responsável: Desenvolvimento/infra
+Prazo: Antes do lançamento
+Evidência: Acessos individuais testados; segredos não estão expostos no repositório nem no frontend; procedimento de revogação registrado.
+
+C-09 | Ameaça: TM-09
+Tipo: Prevenção; resposta
+Ação: Manter cópias de backup isoladas dos acessos de produção e protegidas contra leitura e exclusão indevidas. Fazer restauração de teste e definir objetivo de recuperação.
+Status: Parcial — backup diário declarado; isolamento e restauração não demonstrados
+Responsável: Desenvolvimento/infra
+Prazo: Antes do lançamento; depois, periodicamente
+Evidência: Evidência de restauração em ambiente controlado, com integridade dos dados e tempo medido.
+
+C-10 | Ameaça: TM-10
+Tipo: Prevenção; detecção
+Ação: Confirmar como o gateway informa pagamentos. Se houver notificações, validar autenticidade e duplicidade; atualizar assinatura apenas a partir de estado confirmado pelo servidor/gateway. Criar reconciliação de cobranças.
+Status: Validar
+Responsável: Desenvolvimento
+Prazo: Antes de cobrar usuários
+Evidência: Testes autorizados de notificações inválidas, repetidas e fora de ordem; reconciliação documentada.
+
+C-11 | Ameaça: TM-11
+Tipo: Prevenção; resposta
+Ação: Definir finalidade, minimização, retenção, exclusão de conta e tratamento de dados de terceiros em PDFs. Confirmar obrigações legais aplicáveis com responsáveis qualificados; não tratar esta modelagem como parecer jurídico.
+Status: Recomendado
+Responsável: Produto + responsável jurídico/privacidade a definir
+Prazo: Antes do lançamento
+Evidência: Política e fluxo de exclusão aprovados; inventário dos dados e prazos de retenção definidos.
+
+C-12 | Ameaças: TM-07, TM-08, TM-12
+Tipo: Detecção; resposta
+Ação: Definir eventos de auditoria para mudanças de papel, ações administrativas, acessos de suporte, alterações de assinatura e eventos de segurança. Proteger os registros contra alteração e restringir dados sensíveis em logs.
+Status: Validar
+Responsável: Desenvolvimento/infra
+Prazo: Antes de operações administrativas em produção
+Evidência: Exemplos de eventos revisados; teste autorizado confirma registro, atribuição e acesso restrito aos logs.
+
+C-13 | Ameaça: TM-13
+Tipo: Prevenção; detecção; resposta
+Ação: Definir limites de requisição e upload por usuário/endpoint, timeouts, limites de concorrência e alertas. Confirmar quais endpoints já usam o Redis para rate limit e observar capacidade da VM.
+Status: Validar
+Responsável: Desenvolvimento/infra
+Prazo: Antes do lançamento
+Evidência: Configurações revisadas; teste autorizado confirma limites; alertas e procedimento de resposta documentados.
+
+RISCO RESIDUAL
+
+Como não houve inspeção da implementação, nenhum controle foi contado como verificado para reduzir o risco. A descrição de mecanismos existentes — como HTTPS, JWT assinado, recuperação por token e backup diário — precisa de validação antes de ser considerada efetiva. As estimativas abaixo, portanto, permanecem iguais às iniciais.
+
+TM-01 | Impacto residual: 5 | Probabilidade residual: 4 | Risco residual: Crítico | Controles considerados: Nenhum verificado; C-01 recomendado | Aceito por: Não informado | Justificativa: Autorização e revogação ainda precisam ser comprovadas. | Revisar em: Antes do MVP e após mudanças de autenticação/autorização.
+TM-02 | Impacto residual: 4 | Probabilidade residual: 5 | Risco residual: Crítico | Controles considerados: Nenhum verificado; C-02 recomendado | Aceito por: Não informado | Justificativa: Bucket público consta na descrição. | Revisar em: Antes de disponibilizar PDFs.
+TM-03 | Impacto residual: 4 | Probabilidade residual: 4 | Risco residual: Crítico | Controles considerados: Nenhum verificado; C-02/C-03 recomendados | Aceito por: Não informado | Justificativa: Política do link não está decidida. | Revisar em: Antes de implementar o link.
+TM-04 | Impacto residual: 4 | Probabilidade residual: 3 | Risco residual: Alto | Controles considerados: Nenhum verificado; C-04 recomendado | Aceito por: Não informado | Justificativa: Proteção de conteúdo e sessão não foi examinada. | Revisar em: Antes do MVP e após mudanças de frontend.
+TM-05 | Impacto residual: 4 | Probabilidade residual: 3 | Risco residual: Alto | Controles considerados: Nenhum verificado; C-05 recomendado | Aceito por: Não informado | Justificativa: Validação descrita não comprova inspeção segura do arquivo. | Revisar em: Antes de habilitar upload público.
+TM-06 | Impacto residual: 4 | Probabilidade residual: 3 | Risco residual: Alto | Controles considerados: Nenhum verificado; C-06 a validar | Aceito por: Não informado | Justificativa: Fluxos de OAuth e recuperação não foram examinados. | Revisar em: Antes do MVP e após mudanças de identidade.
+TM-07 | Impacto residual: 4 | Probabilidade residual: 3 | Risco residual: Alto | Controles considerados: Nenhum verificado; C-07 recomendado | Aceito por: Não informado | Justificativa: Escopo de suporte e auditoria não estão definidos. | Revisar em: Antes do acesso de suporte em produção.
+TM-08 | Impacto residual: 5 | Probabilidade residual: 3 | Risco residual: Alto | Controles considerados: Nenhum verificado; C-08 recomendado | Aceito por: Não informado | Justificativa: Acesso compartilhado e segredos na VM constam na descrição. | Revisar em: Antes do lançamento e após mudanças operacionais.
+TM-09 | Impacto residual: 5 | Probabilidade residual: 3 | Risco residual: Alto | Controles considerados: C-09 parcial, sem restauração demonstrada | Aceito por: Não informado | Justificativa: Backup diário não comprova recuperação nem isolamento. | Revisar em: Após teste de restauração e periodicamente.
+TM-10 | Impacto residual: 3 | Probabilidade residual: 3 | Risco residual: Médio | Controles considerados: Nenhum verificado; C-10 a validar | Aceito por: Não informado | Justificativa: Confirmação de pagamento não está descrita. | Revisar em: Antes de cobrar usuários.
+TM-11 | Impacto residual: 4 | Probabilidade residual: 3 | Risco residual: Alto | Controles considerados: Nenhum verificado; C-11 recomendado | Aceito por: Não informado | Justificativa: Retenção, exclusão e tratamento de dados de terceiros estão em aberto. | Revisar em: Antes do lançamento e após revisão de privacidade.
+TM-12 | Impacto residual: 3 | Probabilidade residual: 3 | Risco residual: Médio | Controles considerados: Nenhum verificado; C-12 a validar | Aceito por: Não informado | Justificativa: Logs operacionais não comprovam trilha de auditoria. | Revisar em: Antes de operações administrativas em produção.
+TM-13 | Impacto residual: 3 | Probabilidade residual: 3 | Risco residual: Médio | Controles considerados: Nenhum verificado; C-13 a validar | Aceito por: Não informado | Justificativa: Limites e capacidade não foram confirmados. | Revisar em: Antes do lançamento e após observar tráfego real.
+
+LACUNAS E PRÓXIMOS PASSOS
+
+1. Fechar as decisões do link público antes de codar: escopo de acesso, validade, revogação e comportamento para visualização/download.
+2. Priorizar bucket privado e autorização no servidor antes de expor PDFs no MVP.
+3. Confirmar com a equipe os controles existentes: autorização por endpoint, validação OAuth, auditoria, rate limits e confirmação de pagamento.
+4. Definir responsável e prazo para cada controle; “desenvolvimento” e “produto” são papéis sugeridos, não pessoas designadas.
+5. Revisar este modelo quando o desenho do link for decidido, antes do lançamento e após qualquer mudança em autenticação, autorização, armazenamento ou integrações.

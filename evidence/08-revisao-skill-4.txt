@@ -1,0 +1,15 @@
+== Revisão da skill: rodada 4 ==
+
+PROMPT:
+Leia a versão atual de skills/threat-modeling/SKILL.md e verifique se as cinco classificações de informação, os quatro status de controle, a matriz de risco e as tabelas de mitigação e risco residual estão coerentes entre si. Aponte apenas contradições ou lacunas concretas que ainda restem. Não reescreva o arquivo; só critique. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+A matriz cobre todas as combinações de impacto e probabilidade; não encontrei inconsistência nas classificações. Restam estas lacunas:
+
+- “Verificado” não delimita o que a fonte comprova (SKILL.md:43–49). Ver um arquivo comprova que o arquivo contém uma afirmação, não que o sistema em produção corresponda a ela. Exemplo: a descrição do StudyHub dizer que o bucket é público não comprova a ACL atual.
+- “Recomendado” pode ser usado sem evidência de ausência (:121–124). “Ainda não existe” conflita com “não informado” quando ninguém confirmou se o controle está implementado. Exemplo: Redis é mencionado para rate limit, mas a cobertura dos endpoints não está especificada; não se pode concluir apenas daí que o controle inexiste.
+- “Parcial” não estabelece o que pode reduzir o risco residual (:122, :130). O residual contabiliza controles parciais, mas “implantado […] (observado)” não define se a parte considerada foi testada e eficaz. Um backup diário sem restauração testada, por exemplo, não demonstra a redução do risco de perda de dados.
+- A nota inicial pode já incluir os controles descontados no residual (:90–97, :130). A avaliação inicial considera controles existentes; a residual vem depois dos existentes e verificados. Sem dizer se a primeira nota é inerente ou atual, o mesmo controle pode reduzir a probabilidade duas vezes.
+- A tabela de controles não exige sempre evidência, responsável e prazo (:128, :168–169). “Sempre que possível” permite preencher um status sem esses dados. Isso enfraquece a distinção prática entre “existente”, “parcial”, “recomendado” e “validar”, especialmente quando esses status alimentam o cálculo residual.
+
+A versão define cinco classificações de informação e quatro status de controle; não encontrei contradição na quantidade ou nos nomes, mas os casos acima deixam incerta a aplicação conjunta.

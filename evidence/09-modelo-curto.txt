@@ -1,0 +1,275 @@
+== Teste final da skill: mudança pequena e proporcional ==
+
+PROMPT:
+No StudyHub descrito em lab/system-description.md, quero adicionar uma exportação de dados do usuário em CSV. A exportação é sob demanda, para o próprio usuário autenticado, com dados de conta, progresso e anotações. O download é imediato e o arquivo não fica armazenado no servidor. Faça uma modelagem de ameaças proporcional a essa mudança, usando o formato da skill. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+Escopo e objetivo
+
+Modelo incremental da exportação CSV sob demanda. Avalia o fluxo de gerar e baixar os dados do próprio usuário; não reavalia toda a segurança do StudyHub.
+
+Premissas e limites
+
+- Relatado: o usuário autenticado exporta dados de conta, progresso e anotações; o download é imediato e o arquivo não deve ficar armazenado no servidor.
+- Verificado na descrição do sistema: a aplicação usa React, Nginx e API Node.js; PostgreSQL e Redis ficam na mesma VM; HTTPS é descrito entre navegador e Nginx. A descrição também informa JWT válido por sete dias no localStorage, sem MFA e sem revogação direta de sessão.
+- Hipótese: a API gera o CSV a partir do PostgreSQL e transmite a resposta diretamente, sem gravar arquivo temporário. Se isso não for verdade, armazenamento temporário, permissões e exclusão entram no escopo.
+- Hipótese: “dados da conta” significa campos de perfil necessários, além do progresso e das anotações do próprio usuário. Por padrão, considero excluídos hash de senha, tokens, papel interno, dados de pagamento e conteúdo de outras pessoas.
+- Não informado: campos exatos, tamanho máximo da exportação, política de auditoria do evento e se será exigida autenticação recente antes de exportar.
+- A descrição do sistema não comprova a configuração atualmente implantada; não contei controles como verificados em produção.
+
+Visão do sistema
+
+Atores
+
+- Usuário autenticado que solicita a exportação.
+- Possível pessoa com acesso à sessão ou ao dispositivo do usuário.
+- Navegador e aplicativo de planilhas usados para abrir o CSV.
+
+Ativos e dados
+
+- Dados de conta, progresso e anotações privadas agregados em um único arquivo.
+- JWT/sessão usada para autorizar a solicitação.
+- Disponibilidade da API e do PostgreSQL durante a geração.
+- Integridade e interpretação segura do conteúdo exportado.
+
+Fluxo de dados (Mermaid)
+
+mermaid
+flowchart LR
+  subgraph User["Fronteira: dispositivo do usuário"]
+    B["Navegador / React"]
+    F["Arquivo CSV baixado"]
+    S["Aplicativo de planilhas"]
+    B --> F --> S
+  end
+
+  subgraph App["Fronteira: VM do StudyHub"]
+    N["Nginx"]
+    API["API / endpoint de exportação"]
+    DB[("PostgreSQL")]
+    LOG["Logs operacionais"]
+    N --> API
+    API --> DB
+    API --> LOG
+  end
+
+  B -->|HTTPS: solicitação autenticada| N
+  API -->|HTTPS: resposta CSV| B
+
+
+O arquivo deve ser montado com dados autorizados e transmitido ao navegador. O diagrama não presume arquivo temporário no servidor; isso precisa ser confirmado na implementação.
+
+Fronteiras de confiança
+
+- Dispositivo/navegador ↔ Nginx/API pela internet.
+- API ↔ PostgreSQL na VM.
+- API ↔ serviço de logs do provedor.
+- Arquivo baixado ↔ aplicativo de planilhas e armazenamento local do usuário.
+
+Ameaças (STRIDE)
+
+Notas de impacto e probabilidade vão de 1 a 5. A estimativa considera a arquitetura descrita, sem contar recomendações ainda não implementadas.
+
+ID: TM-EXP-01
+Elemento: Endpoint de exportação
+Ativo/ator: Dados privados; usuário autenticado
+STRIDE: Information Disclosure, Elevation of Privilege
+Cenário: Se a API aceitar um ID de usuário enviado pelo cliente sem vincular a consulta à identidade autenticada, um usuário pode obter a exportação de outra conta. A implementação do endpoint ainda não existe para verificar essa
+  autorização.
+Impacto: 4 — exposição de anotações e dados pessoais
+Probabilidade: 3 — endpoint novo; falha de autorização é possível, mas não confirmada
+Risco: Alto
+Mitigação: C-01
+────────────────────────────────────────
+ID: TM-EXP-02
+Elemento: Seleção e serialização de campos
+Ativo/ator: Dados de conta; usuário
+STRIDE: Information Disclosure
+Cenário: Uma consulta ou serialização ampla pode incluir campos além dos necessários, como papel interno, IDs técnicos ou dados de cobrança. O escopo de “dados da conta” não foi detalhado.
+Impacto: 4 — exposição desnecessária de dados
+Probabilidade: 3 — depende do desenho da consulta e do formato
+Risco: Alto
+Mitigação: C-02
+────────────────────────────────────────
+ID: TM-EXP-03
+Elemento: Autenticação do endpoint
+Ativo/ator: Sessão e dados exportados; atacante com sessão comprometida
+STRIDE: Spoofing, Information Disclosure
+Cenário: Uma sessão roubada pode ser usada para gerar uma cópia agregada dos dados. O JWT de sete dias no localStorage, a ausência de MFA e a revogação limitada são características descritas do sistema; não são falhas específicas da
+  exportação, mas aumentam seu impacto.
+Impacto: 4 — acesso a dados privados reunidos em um arquivo
+Probabilidade: 3 — requer comprometimento da sessão; controles reais não foram verificados
+Risco: Alto
+Mitigação: C-03
+────────────────────────────────────────
+ID: TM-EXP-04
+Elemento: Geração do CSV
+Ativo/ator: Anotações; usuário e aplicativo de planilhas
+STRIDE: Tampering, Information Disclosure
+Cenário: Se texto exportado começar com conteúdo que um aplicativo de planilhas interprete como fórmula, abrir o CSV pode executar uma interpretação não desejada. O risco depende do conteúdo incluído e do aplicativo usado; a origem de
+  texto não confiável nas anotações não foi confirmada.
+Impacto: 3 — possível efeito no dispositivo do usuário ao abrir o arquivo
+Probabilidade: 2 — cenário condicional; a exportação é do próprio usuário
+Risco: Médio
+Mitigação: C-04
+────────────────────────────────────────
+ID: TM-EXP-05
+Elemento: Resposta HTTP e dispositivo do usuário
+Ativo/ator: CSV agregado; pessoa com acesso ao dispositivo
+STRIDE: Information Disclosure
+Cenário: “Não armazenar no servidor” não impede que o navegador ou o sistema operacional mantenha o arquivo baixado. Em dispositivo compartilhado, outra pessoa pode encontrá-lo. Cache e política atual de resposta da API não foram
+  informados.
+Impacto: 4 — exposição de vários dados privados em um único arquivo
+Probabilidade: 2 — requer acesso ao dispositivo ou aos arquivos locais
+Risco: Alto
+Mitigação: C-05
+────────────────────────────────────────
+ID: TM-EXP-06
+Elemento: Endpoint e recursos da VM
+Ativo/ator: Disponibilidade; usuários do StudyHub
+STRIDE: Denial of Service
+Cenário: Solicitações repetidas ou exportações grandes podem consumir consultas, memória e CPU da VM, que também hospeda banco e Redis. Cobertura de rate limit nesse endpoint e volume máximo de dados não foram informados.
+Impacto: 3 — lentidão ou indisponibilidade de funções da plataforma
+Probabilidade: 3 — endpoint sob demanda; limites ainda não definidos
+Risco: Médio
+Mitigação: C-06
+
+Priorização
+
+Agora
+
+- TM-EXP-01 e TM-EXP-02: vincular a consulta à identidade autenticada e definir uma lista explícita de campos antes de implementar.
+- TM-EXP-03: decidir se a sensibilidade dos dados exige autenticação recente antes de gerar a exportação, considerando o JWT de longa duração descrito.
+- TM-EXP-04 e TM-EXP-05: proteger a interpretação do CSV e evitar cache/arquivos temporários no servidor. Avisar que o arquivo baixado pode permanecer no dispositivo do usuário.
+
+Próximo ciclo
+
+- TM-EXP-06: definir limites de frequência, tamanho e duração com base em volume esperado; confirmar se o rate limit existente cobre esse endpoint.
+- Verificar se logs registram apenas metadados do evento, sem conteúdo CSV, anotações ou dados completos da conta.
+
+Monitorar
+
+- Frequência e duração das exportações, erros e consumo de recursos, sem registrar o conteúdo exportado.
+- Relatos de exportações inesperadas ou arquivos disponíveis em dispositivos compartilhados.
+
+Mitigações e controles
+
+ID: C-01
+Ameaça: TM-EXP-01
+Tipo: Prevenção
+Ação: Usar a identidade obtida da sessão autenticada no servidor para selecionar os dados. Não confiar em user_id recebido do navegador.
+Status: Recomendado
+Responsável: Desenvolvimento
+Prazo: Antes de habilitar a exportação
+Evidência de conclusão: Testes autorizados com duas contas confirmam que cada uma só recebe os próprios dados, inclusive ao alterar parâmetros da solicitação.
+────────────────────────────────────────
+ID: C-02
+Ameaça: TM-EXP-02
+Tipo: Prevenção
+Ação: Definir contrato de campos permitidos e consultar apenas esses campos. Excluir credenciais, tokens, papel interno, dados de pagamento e identificadores não necessários, salvo decisão explícita.
+Status: Recomendado
+Responsável: Produto + desenvolvimento
+Prazo: Antes de implementar
+Evidência de conclusão: Lista de campos aprovada; teste verifica cabeçalhos e valores do CSV e confirma a ausência de campos excluídos.
+────────────────────────────────────────
+ID: C-03
+Ameaça: TM-EXP-03
+Tipo: Prevenção; detecção
+Ação: Aplicar autorização normal do servidor e decidir se a exportação exige autenticação recente. Limitar frequência e registrar, no máximo, metadados mínimos do evento, sem o conteúdo.
+Status: Recomendado
+Responsável: Produto + desenvolvimento
+Prazo: Antes de lançar
+Evidência de conclusão: Decisão sobre reautenticação registrada; testes confirmam o comportamento da sessão e os logs não contêm dados exportados.
+────────────────────────────────────────
+ID: C-04
+Ameaça: TM-EXP-04
+Tipo: Prevenção
+Ação: Tratar valores como texto não confiável e neutralizar conteúdos que aplicativos de planilhas possam interpretar como fórmulas. Preservar a codificação e a leitura legítima do CSV.
+Status: Recomendado
+Responsável: Desenvolvimento
+Prazo: Antes de lançar
+Evidência de conclusão: Testes com valores de texto que possam ser interpretados como fórmulas confirmam que são exibidos como texto nos aplicativos de planilha considerados.
+────────────────────────────────────────
+ID: C-05
+Ameaça: TM-EXP-05
+Tipo: Prevenção; resposta
+Ação: Transmitir o CSV sem arquivo temporário no servidor; usar cabeçalhos de resposta que impeçam cache compartilhado; não registrar o corpo da resposta. Informar que o download permanece sob controle do dispositivo do usuário.
+Status: Recomendado
+Responsável: Desenvolvimento
+Prazo: Antes de lançar
+Evidência de conclusão: Inspeção autorizada confirma ausência de arquivo temporário e conteúdo em logs, além dos cabeçalhos de cache esperados.
+────────────────────────────────────────
+ID: C-06
+Ameaça: TM-EXP-06
+Tipo: Prevenção; detecção
+Ação: Definir limites de frequência, volume e duração; transmitir de forma controlada para não carregar toda a exportação desnecessariamente na memória. Confirmar cobertura do Redis e alertas de erro/consumo.
+Status: Validar
+Responsável: Desenvolvimento/infra
+Prazo: Antes de lançar
+Evidência de conclusão: Configuração revisada; teste autorizado confirma limites e métricas/alertas sem exposição do conteúdo.
+
+Risco residual
+
+A feature ainda não está implementada. As recomendações acima não reduzem as notas até serem implantadas e verificadas. Nenhum controle específico da exportação foi confirmado como existente; o uso de Redis para rate limit na plataforma não comprova cobertura do novo endpoint.
+
+ID: TM-EXP-01
+Impacto residual: 4
+Probabilidade residual: 3
+Risco residual: Alto
+Controles considerados: Nenhum verificado; C-01 recomendado
+Aceito por: Não informado
+Justificativa: Autorização por proprietário ainda não testada.
+Revisar em: Antes do lançamento
+────────────────────────────────────────
+ID: TM-EXP-02
+Impacto residual: 4
+Probabilidade residual: 3
+Risco residual: Alto
+Controles considerados: Nenhum verificado; C-02 recomendado
+Aceito por: Não informado
+Justificativa: Campos exportados ainda não foram definidos.
+Revisar em: Após aprovar o contrato de campos
+────────────────────────────────────────
+ID: TM-EXP-03
+Impacto residual: 4
+Probabilidade residual: 3
+Risco residual: Alto
+Controles considerados: Nenhum verificado para a exportação; C-03 recomendado
+Aceito por: Não informado
+Justificativa: A sessão atual tem limitações descritas; decisão de reautenticação em aberto.
+Revisar em: Antes do lançamento
+────────────────────────────────────────
+ID: TM-EXP-04
+Impacto residual: 3
+Probabilidade residual: 2
+Risco residual: Médio
+Controles considerados: Nenhum verificado; C-04 recomendado
+Aceito por: Não informado
+Justificativa: Tratamento de valores no CSV não implementado.
+Revisar em: Antes do lançamento
+────────────────────────────────────────
+ID: TM-EXP-05
+Impacto residual: 4
+Probabilidade residual: 2
+Risco residual: Alto
+Controles considerados: Nenhum verificado; C-05 recomendado
+Aceito por: Não informado
+Justificativa: Não foi confirmado como a resposta será transmitida ou cacheada.
+Revisar em: Antes do lançamento
+────────────────────────────────────────
+ID: TM-EXP-06
+Impacto residual: 3
+Probabilidade residual: 3
+Risco residual: Médio
+Controles considerados: Nenhum verificado para o endpoint; C-06 a validar
+Aceito por: Não informado
+Justificativa: Limites de exportação e rate limit ainda não foram confirmados.
+Revisar em: Antes do lançamento e após observar tráfego
+
+Lacunas e próximos passos
+
+1. Aprovar a lista exata de campos exportados, especialmente o significado de “dados de conta”.
+2. Confirmar que a geração será transmitida diretamente, sem arquivo temporário, e que o conteúdo não será registrado em logs.
+3. Decidir se será exigida autenticação recente para exportar anotações e outros dados privados.
+4. Definir limites de tamanho e frequência a partir do volume esperado.
+5. Revisar as notas depois de testar os controles em ambiente autorizado.

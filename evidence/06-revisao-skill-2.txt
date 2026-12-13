@@ -1,0 +1,37 @@
+== Revisão da skill: rodada 2 ==
+
+PROMPT:
+Leia a versão atual de skills/threat-modeling/SKILL.md. Avalie se o processo é proporcional, se separa fato, hipótese e desconhecido, se a tabela e a matriz de risco estão consistentes e se o status da mitigação é acionável. Aponte o que ainda falta, com exemplos concretos. Não reescreva o arquivo; só critique. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+A versão atual é mais cuidadosa ao separar hipótese de fato e ao ajustar o tamanho do modelo. Ainda há lacunas que podem fazer duas pessoas produzirem avaliações diferentes ou declarar um risco residual sem base suficiente.
+
+Proporcionalidade
+
+- O ajuste entre modelo curto e completo é útil (SKILL.md:181–192): mudanças com dados sensíveis, exposição pública ou alterações de autorização tendem ao modelo completo. Mas “pare quando tiver o suficiente” (:23) não define o que é suficiente. Um agente pode continuar perguntando detalhes de baixo impacto ou avançar sem esclarecer uma decisão essencial.
+- A faixa de 3 a 5 ameaças para uma mudança pequena (:185–190) pode ser interpretada como limite. No assistente de IA do StudyHub, por exemplo, acesso ao PDF, isolamento de contexto, prompt injection, processamento do arquivo e disponibilidade são riscos diferentes. Reduzir a análise a cinco por regra poderia deixar um deles de fora.
+
+Fato, hipótese e desconhecido
+
+- As cinco categorias são uma boa distinção (:39–49), mas falta exigir uma fonte com contexto: artefato, ambiente e data da verificação. “Vi no arquivo” não prova que a configuração de produção corresponde ao arquivo.
+- Exemplo concreto: a descrição do StudyHub diz que o bucket é público. Isso é verificado sobre o documento, não sobre o bucket em execução. A skill não torna obrigatório registrar essa diferença no modelo, embora a defina como verificação.
+- “Não informado” e “desconhecido” dependem de interpretação (:46–47). Se a equipe ainda não respondeu sobre a retenção de prompts, isso não significa necessariamente que não saiba ou não tenha decidido. Falta uma regra para registrar se a pergunta foi feita e respondida.
+- O modelo padrão pede uma seção para essas categorias (:142–154), mas não exige que cada afirmação importante na tabela tenha uma fonte ou um rótulo. Assim, um leitor pode não saber quais cenários são fatos, hipóteses ou lacunas.
+
+Tabela e matriz de risco
+
+- A matriz está estruturalmente consistente com as faixas de impacto e probabilidade (:99–107). Não encontrei erro na correspondência das categorias.
+- Há, porém, risco de dupla contagem dos controles (:90–97 e :130). A avaliação inicial deve considerar controles existentes; depois, o residual é descrito como o risco após controles existentes e verificados. Se a nota inicial já refletir esses controles, reduzi-la outra vez no residual conta o mesmo controle duas vezes. A skill não distingue claramente risco inerente, risco atual e risco residual após recomendações.
+- As escalas de 1 a 5 não têm critérios para cada nota. A matriz define grupos, mas não explica quando a probabilidade de um evento é 2, 3 ou 4. Por exemplo, a chance de um PDF induzir o assistente a responder de forma enganosa pode receber notas bem diferentes sem evidência ou definição comum.
+- Não há campo para confiança da estimativa ou para indicar que a nota depende de uma hipótese. O cenário pode conter essa explicação, mas o formato não a garante.
+
+Status e acionabilidade das mitigações
+
+- Os quatro status ajudam, mas “validar” mistura duas perguntas: confirmar se o controle existe e confirmar se funciona (:121–124). Para o rate limit do StudyHub, “validar” poderia significar verificar se Redis está configurado, se o endpoint o usa ou se o limite resiste a abuso — tarefas diferentes.
+- “Recomendado: ainda não existe” só é seguro se a ausência foi confirmada. Sem inspeção, a ausência pode ser apenas não informada; nesse caso, “validar” parece mais apropriado, mas a skill não dá essa regra.
+- “Parcial” pede que a cobertura incompleta seja explicada no residual (:122, :130), mas não define como medir a redução de risco nem quais fluxos foram observados. Um backup diário sem teste de restauração, por exemplo, pode ser chamado de parcial, mas não deve ser tratado como prova de recuperação.
+- A tabela inclui ação, responsável, prazo e evidência (:168–169), mas a orientação diz “sempre que possível” para responsável, prazo e evidência (:128). Então um controle prioritário ainda pode sair sem dono ou prazo. Também não há critério explícito de aceite, como “o teste passou quando o usuário A não consegue consultar o PDF privado de B”.
+- A regra de risco residual precisa ser mais precisa: diz que controles parciais reduzem o risco parcialmente, mas não oferece método para justificar quanto a probabilidade ou o impacto mudam. Isso pode criar uma nota residual aparentemente precisa, mas subjetiva.
+- A aceitação de risco pede responsável, justificativa e revisão (:126, :130), mas não define quem tem autoridade para aceitar. Um desenvolvedor poderia aparecer como responsável por uma decisão que pertence ao negócio.
+
+Em resumo: o processo é proporcional em intenção e a matriz não tem contradição aritmética, mas faltam critérios para o ponto de parada, para as notas e para a redução do risco residual. As principais lacunas acionáveis são separar risco inerente/atual/residual, vincular fatos a fontes e contexto, e exigir que cada controle prioritário tenha responsável, prazo e evidência observável.

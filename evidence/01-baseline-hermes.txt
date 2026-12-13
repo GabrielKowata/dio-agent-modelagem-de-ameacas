@@ -1,0 +1,100 @@
+== Teste de base: agente original, sem a skill threat-modeling ==
+
+PROMPT:
+Quero construir o StudyHub descrito em lab/system-description.md. Faça uma modelagem de ameaças antes de eu começar a codar. Se faltar contexto, me pergunte uma coisa por vez. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+
+MODELAGEM DE AMEAÇAS — STUDYHUB
+
+Escopo: avaliação preliminar da arquitetura descrita em lab/system-description.md:7-109, antes de existir implementação. Não é auditoria nem comprovação de falhas. As prioridades abaixo são estimativas, pois detalhes de infraestrutura e endpoints ainda estão em aberto.
+
+Premissas
+
+- O navegador, os arquivos enviados e os comentários são entradas não confiáveis.
+- O bucket público permite que qualquer pessoa com a URL leia o objeto.
+- A API é responsável por autenticação, autorização e integração com os serviços externos.
+- O link público para compartilhar materiais ainda será projetado; não considero esse recurso seguro por padrão.
+
+Ativos que precisam de proteção
+
+- Contas, credenciais, e-mails e sessões.
+- Trilhas, PDFs, comentários, denúncias e possíveis dados pessoais de terceiros.
+- Anotações privadas e histórico de progresso.
+- Papéis de instrutor e administrador, além das ações realizadas por esses perfis.
+- Assinaturas, histórico de cobrança e identificadores do gateway.
+- Chaves de API, segredo de assinatura JWT, credenciais do .env e acesso à VM.
+- Disponibilidade e integridade do serviço, do banco e dos backups.
+
+Limites de confiança
+
+- Navegador ↔ Nginx/API: o cliente pode ser manipulado e não deve determinar permissões.
+- API ↔ PostgreSQL, Redis e object storage: a API precisa controlar acesso a cada recurso.
+- API ↔ Google, gateway de pagamento e provedor de e-mail: respostas e notificações externas precisam ser verificadas.
+- Operação humana ↔ VM e painel administrativo: acesso privilegiado pode afetar todo o sistema.
+- Bucket público ↔ qualquer pessoa na internet: atualmente, o acesso aos PDFs ultrapassa o controle da aplicação.
+
+Principais ameaças e prioridades
+
+P0 — Resolver antes do lançamento público
+
+1. Exposição de PDFs e dados pessoais
+   O bucket público pode expor materiais sem autenticação, inclusive arquivos com informações pessoais de terceiros. URLs também podem ser compartilhadas, registradas em logs ou encaminhadas.
+   Mitigação: tornar o bucket privado; a API verifica a permissão e fornece acesso temporário ao arquivo. Não use a URL do bucket como autorização. Separe explicitamente materiais públicos de privados.
+
+2. Acesso indevido entre usuários ou papéis
+   Confiar no papel contido no JWT pode preservar privilégios antigos: por exemplo, um token de administrador pode continuar válido depois da remoção desse papel. Também é necessário impedir que alunos acessem ou alterem recursos de outras pessoas apenas trocando um ID na requisição.
+   Mitigação: verificar autorização no servidor em cada operação, combinando papel com propriedade e contexto do recurso. Para ações administrativas, considerar sessões revogáveis ou conferir o papel atual no servidor.
+
+3. Roubo de sessão por falha no frontend
+   O JWT fica no localStorage. Se houver uma falha de XSS em comentários, trilhas ou na aplicação, um script malicioso pode tentar ler o token e agir como o usuário.
+   Mitigação: evitar inserir conteúdo não confiável como HTML; aplicar uma política CSP; revisar dependências. Avaliar cookies HttpOnly, Secure e SameSite para a sessão. Se usar cookies, proteger também contra CSRF.
+
+4. Tomada de contas privilegiadas
+   Não há MFA para administradores; um token pode durar sete dias e não pode ser revogado normalmente. O impacto de uma conta admin comprometida é alto.
+   Mitigação: MFA obrigatório para administradores, sessões com duração menor e revogáveis, reautenticação para ações críticas e registro auditável das alterações administrativas.
+
+5. Upload de arquivos abusivos
+   Checar apenas extensão e tamanho não demonstra que o arquivo é realmente um PDF seguro. Arquivos malformados ou conteúdo ativo podem afetar quem os abre; uploads também podem consumir espaço e recursos.
+   Mitigação: validar o formato real, limitar frequência e volume, armazenar inicialmente em quarentena e considerar varredura antimalware. Servir downloads de forma isolada da aplicação e com tipo de conteúdo definido pelo servidor. Definir limites por usuário.
+
+P1 — Incluir no desenho e validar antes ou logo após o MVP
+
+6. Login social e recuperação de senha
+   Vincular contas somente pelo e-mail pode associar a conta errada se a verificação de identidade não for rigorosa. Links de recuperação podem ser abusados ou expostos.
+   Mitigação: validar os dados e a verificação do e-mail retornados pelo Google, além de state/nonce do fluxo OAuth. Para recuperação, usar token aleatório, de uso único, armazenado com segurança, sem revelar se um e-mail existe e invalidar sessões conforme a política definida.
+
+7. Abuso de comentários e conteúdo
+   Comentários podem ser usados para spam, assédio ou XSS persistente; materiais e denúncias também podem conter conteúdo impróprio ou dados de terceiros.
+   Mitigação: codificação segura na exibição, limites de frequência, denúncia e moderação com responsáveis definidos. Decidir se certos materiais exigem revisão antes de ficarem disponíveis.
+
+8. Assinaturas e notificações do gateway
+   Não está descrito como a API recebe atualizações de cobrança. Se o estado premium depender de dados enviados pelo navegador, ou se notificações externas não forem verificadas, pode haver cobrança ou acesso indevido.
+   Mitigação: manter o estado de assinatura no servidor; verificar a assinatura/autenticidade das notificações do gateway e processá-las de forma idempotente. Nunca aceitar do frontend a confirmação de pagamento como prova.
+
+9. Acesso de suporte e privacidade
+   O suporte pode consultar dados de qualquer conta, sem limite descrito. Logs, backups e anotações também podem conter dados sensíveis.
+   Mitigação: acesso mínimo vinculado ao chamado, auditoria de consultas e alterações, não registrar senhas, tokens ou conteúdo privado sem necessidade. Definir retenção, exclusão de conta e tratamento dos backups; confirmar os requisitos aplicáveis da LGPD com orientação adequada.
+
+10. Comprometimento da VM e segredos
+    A VM concentra API, banco e Redis; a chave SSH é compartilhada e os segredos ficam em .env. Um acesso indevido pode comprometer vários ativos ao mesmo tempo e dificultar atribuir ações a uma pessoa.
+    Mitigação: chaves SSH individuais, acesso mínimo e revogável; restringir portas e serviços; proteger e rotacionar segredos; atualizar o sistema e registrar ações administrativas. Não colocar .env no repositório nem em logs.
+
+11. Falha de recuperação e disponibilidade
+    O backup está no mesmo provedor e nunca foi restaurado em teste. A VM única é um ponto de falha; upload de 50 MB e abuso de endpoints podem consumir recursos.
+    Mitigação: testar restaurações regularmente, limitar uploads e requisições, monitorar uso e erros e documentar recuperação. Definir uma meta realista de recuperação antes de lançar.
+
+Recurso planejado: link público
+
+Trate o link como uma credencial de acesso: quem o obtiver poderá compartilhá-lo. Antes de implementar, decida escopo e comportamento. Um padrão inicial mais seguro é link somente leitura, aleatório, com expiração, revogação pelo dono e sem acesso a outros dados ou ações da conta. Não exponha o caminho direto e permanente do objeto no bucket.
+
+Ordem prática para o MVP
+
+1. Tornar PDFs privados e implementar checagens de autorização no servidor.
+2. Proteger contas administrativas com MFA e sessões revogáveis.
+3. Definir validação, quarentena e limites para uploads.
+4. Verificar fluxos OAuth, recuperação de senha e notificações de pagamento.
+5. Reduzir e auditar acessos de suporte; proteger segredos e acesso SSH.
+6. Testar restauração de backup e definir regras mínimas de retenção e exclusão.
+
+A decisão mais importante ainda em aberto é o padrão de visibilidade dos materiais. PDFs enviados por alunos devem ser privados por padrão, acessíveis somente ao dono e a pessoas autorizadas, ou públicos para qualquer pessoa com a URL?

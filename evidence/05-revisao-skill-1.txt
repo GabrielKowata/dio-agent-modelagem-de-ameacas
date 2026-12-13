@@ -1,0 +1,32 @@
+== Revisão da skill: rodada 1 ==
+
+PROMPT:
+Leia skills/threat-modeling/SKILL.md e aponte ambiguidades, riscos de o agente se comportar mal e o que falta no processo. Não reescreva o arquivo; só critique, com exemplos concretos. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+Li skills/threat-modeling/SKILL.md. A estrutura é boa para evitar listas genéricas, mas alguns pontos deixam espaço para resultados inconsistentes.
+
+Ambiguidades
+
+- “Verificado” não define o alcance da evidência (SKILL.md:39–49). A skill diz que algo é verificado quando foi visto em arquivo, configuração, log ou teste, mas não exige registrar qual fonte, ambiente ou data. No StudyHub, ler que o bucket é público no arquivo de descrição verifica o que o documento afirma — não que a configuração de produção esteja assim. A skill deveria deixar essa distinção inequívoca.
+- Não há critério claro para decidir se uma pergunta é essencial (:16–23, :27–37). “Pergunte só o que muda o modelo” é uma boa intenção, mas não explica quando parar e seguir com uma lacuna. Um agente pode fazer perguntas demais ou, no extremo oposto, assumir onde deveria esclarecer. Por exemplo: onde o modelo de IA será executado muda a fronteira de confiança; o público que usará o modelo talvez possa ficar como não informado.
+- O formato do diagrama varia sem um critério operacional (:51–61). Primeiro pede Mermaid; depois permite fluxo textual para mudanças pequenas. Não define como classificar uma mudança como pequena nem quais fluxos são obrigatórios. Um worker de extração e um runtime de IA próprios, por exemplo, podem desaparecer de um diagrama simplificado mesmo sendo fronteiras importantes.
+- STRIDE, vulnerabilidade e cenário de ameaça podem se misturar (:73–86, :196–198). A skill explica a diferença no final, mas a tabela não tem campo específico para vulnerabilidade, precondições ou caminho de ataque. Isso pode levar a registrar “XSS” como ameaça, embora seja uma classe de falha, sem descrever quem explora o quê e qual dano resulta.
+
+Riscos de o agente se comportar mal
+
+- Pontuações de risco podem parecer objetivas sem serem reproduzíveis (:88–107). Há uma matriz, mas não critérios para notas individuais de 1 a 5 nem definição do que torna uma probabilidade baixa, média ou alta. No modelo do assistente de IA, por exemplo, probabilidade 4 para manipulação por conteúdo de PDF era uma estimativa plausível, mas não estava apoiada em dados ou testes. Outro agente poderia escolher 2 para o mesmo cenário.
+- A regra de risco residual pode gerar falsa precisão (:119–130). Controles parciais reduzem o risco “parcialmente”, mas não há método para estimar quanto impacto ou probabilidade mudam, nem critério para evidência suficiente. Um agente poderia baixar a nota residual porque existe um controle parcial sem demonstrar que ele protege o fluxo relevante.
+- A exigência de prevenção, detecção e resposta pode virar preenchimento mecânico (:109–117). Não fica claro se cada ameaça precisa dos três tipos ou apenas dos aplicáveis. Isso pode produzir recomendações genéricas — por exemplo, sugerir alertas e um processo de resposta para uma decisão de design que ainda nem foi implementada.
+- “Sempre que possível” deixa responsáveis e prazos opcionais (:128). A saída pode terminar com controles recomendados sem dono nem prazo, mesmo quando o modelo deveria apoiar uma revisão antes do lançamento.
+- O modelo curto pode ser interpretado como limite rígido (:181–192). A faixa de 3 a 5 ameaças ajuda em mudanças pequenas, mas pode incentivar omissões se a mudança parecer local no começo e revelar mais fluxos depois. A skill não diz explicitamente que se deve ultrapassar essa faixa quando necessário.
+
+O que falta no processo
+
+- Rastreabilidade da evidência: a estrutura pede IDs para ameaças e controles, mas não exige ligar afirmações factuais à fonte e ao ambiente verificado. Sem isso, relatos, documentos e configurações podem parecer igualmente atuais.
+- Tratamento de incerteza na priorização: a skill classifica dados como hipótese ou desconhecido, mas não explica como essa incerteza afeta probabilidade, risco ou prioridade. Pode ser útil distinguir “risco alto” de “confiança baixa na estimativa”.
+- Critério para aceitar risco: pede quem aceitou, justificativa e revisão, mas não define autoridade adequada, como dono do risco ou responsável de negócio. Um agente poderia registrar a aceitação por alguém sem poder para fazê-la.
+- Padrões para sistemas de IA: a lista STRIDE é útil, mas não inclui padrões específicos de IA. No caso do assistente de PDF, um agente pode cobrir acesso indevido e disponibilidade e ainda deixar passar manipulação por instruções no documento, vazamento entre contextos, resposta sem evidência, persistência em logs e dependências/pesos do modelo.
+- Critérios de conclusão do modelo: há perguntas para lacunas e revisão futura (:132–140), mas não há um ponto explícito de “não é possível concluir esta decisão de design até esclarecer X”. O agente pode entregar uma tabela completa visualmente mesmo com uma lacuna crítica — como não saber se o assistente atende apenas o dono do PDF ou também destinatários de links públicos.
+
+O maior risco prático é uma saída que pareça completa, mas esconda incerteza: pontuações sem calibração, controles sem evidência e fatos cujo alcance de verificação não está claro.

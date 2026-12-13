@@ -16,7 +16,7 @@ Um harness é o programa que dá "vida" a um agente. Ele é o ambiente onde o ag
 
 *Analogia:* o agente é o mentor e o harness é a sala onde vocês se encontram. O mesmo mentor pode atender em salas diferentes, e é por isso que o DIO Agent funciona em vários harnesses.
 
-Você escolhe um harness no Passo 1 do README.
+Veja como rodar em um harness na seção "Como rodar o agente" do README.
 
 ## Skill
 
@@ -63,3 +63,29 @@ MCP vem de "Model Context Protocol". É um padrão aberto para conectar o agente
 LLM vem de "Large Language Model", ou Modelo de Linguagem de Grande Escala. É a tecnologia de IA que entende e gera texto, e que está por trás do agente.
 
 *Analogia:* é o "cérebro" do mentor, que entende e gera linguagem. O harness é a sala onde vocês se encontram, e o AGENTS.md diz a esse cérebro qual papel exercer.
+
+## Modelagem de ameaças
+
+Modelagem de ameaças é olhar para o desenho de um sistema antes de construí-lo e perguntar o que pode dar errado, o que precisa ser protegido e o que fazer a respeito. É uma conversa de design, não um teste de invasão.
+
+*Analogia:* é como revisar a planta de uma casa para decidir onde ficam as fechaduras, antes de levantar as paredes.
+
+## STRIDE
+
+STRIDE é um catálogo de seis categorias de ameaça: Spoofing (falsificar identidade), Tampering (alterar dados), Repudiation (negar uma ação), Information disclosure (expor informação), Denial of service (derrubar o serviço) e Elevation of privilege (ganhar mais poder). Ele ajuda a não esquecer ângulos diferentes.
+
+## Fronteira de confiança
+
+Fronteira de confiança é o ponto onde o nível de confiança muda. O navegador do usuário não é confiável para a API; a API não deve confiar cegamente em um serviço externo. Essas linhas orientam onde colocar validação e autorização.
+
+## Diagrama de fluxo de dados (DFD)
+
+É um desenho simples de quem envia dados para quem, onde eles ficam e onde a confiança muda. Não precisa ser bonito: precisa tornar explícito o que estava na cabeça das pessoas.
+
+## Risco residual
+
+Risco residual é o que sobra depois que os controles existentes são aplicados. Nenhum sistema tem risco zero; o objetivo é conhecer, priorizar e aceitar o risco que resta, com justificativa.
+
+## Ameaça, vulnerabilidade e risco
+
+Ameaça é o que pode acontecer (alguém assumir uma conta). Vulnerabilidade é a falha concreta que permite isso (sessão previsível). Risco é a combinação de probabilidade e impacto no contexto. São conceitos diferentes e não devem ser usados como sinônimos.

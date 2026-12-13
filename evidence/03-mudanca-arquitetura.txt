@@ -1,0 +1,137 @@
+== Teste com a skill: mudança de arquitetura ==
+
+PROMPT:
+Agora quero adicionar um assistente de IA que lê o PDF do aluno e responde perguntas sobre o material de forma local. Modele apenas as ameaças dessa mudança e o que precisa mudar no design. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+Escopo da mudança
+
+Modelo incremental: o assistente recebe uma pergunta, lê um PDF do aluno e devolve uma resposta. Você informou que o modelo será operado pela própria equipe. O local de execução e os componentes de processamento ainda não foram informados; o fluxo abaixo é uma proposta, não a arquitetura atual.
+
+Assumo que não haverá treinamento do modelo com os PDFs nem ferramentas que permitam ao modelo executar ações ou acessar outros sistemas. Se isso mudar, o modelo precisa ser revisto.
+
+Fluxo proposto
+
+Aluno → API autentica e verifica acesso ao material → worker isolado obtém o PDF privado → extrai o texto → serviço de inferência operado pela equipe gera resposta → API devolve a resposta ao aluno.
+
+O texto extraído é dado privado durante todo o processamento. Logs devem guardar metadados necessários à operação, não perguntas, PDFs ou respostas completas por padrão. Não estou presumindo um banco vetorial; se for adicionado, ele será outro armazenamento de conteúdo privado, com controles de acesso e exclusão.
+
+Fronteiras novas ou reforçadas: API ↔ worker de extração; worker ↔ runtime do modelo; componentes internos ↔ armazenamento de PDF e, se existir, índice vetorial.
+
+Ameaças da mudança (STRIDE)
+
+Notas de impacto e probabilidade vão de 1 a 5; as classificações são estimativas de design, não resultados de testes. “Alto” e “crítico” dependem da matriz usada no modelo anterior.
+
+ID: AI-01
+Elemento: Endpoint de perguntas e busca do PDF
+Ativo/ator: PDF, anotações e conta; aluno
+STRIDE: I, E
+Cenário: Se a API aceitar um identificador de material sem verificar a permissão do usuário no servidor, alguém pode consultar o PDF de outra pessoa. O risco é maior porque a descrição atual diz que o bucket permite leitura pública; a
+  API não deve tratar essa URL como autorização.
+Impacto: 4 — exposição de conteúdo e possíveis dados pessoais
+Probabilidade: 4 — IDs e URLs não são controles de acesso
+Risco: Crítico
+Mitigação: AI-C01, AI-C02
+────────────────────────────────────────
+ID: AI-02
+Elemento: Interpretação do PDF pelo modelo
+Ativo/ator: Resposta e sessão do aluno
+STRIDE: T
+Cenário: Um PDF pode conter instruções dirigidas ao modelo para alterar a resposta ou tentar obter informações que não pertencem ao material. Isso é relevante mesmo sem ferramentas; seria mais grave se o modelo recebesse contexto de
+  outros usuários ou tivesse acesso a ferramentas.
+Impacto: 3 — resposta manipulada ou enganosa
+Probabilidade: 4 — PDFs são conteúdo não confiável
+Risco: Alto
+Mitigação: AI-C03, AI-C04
+────────────────────────────────────────
+ID: AI-03
+Elemento: Contexto, cache ou índice compartilhado
+Ativo/ator: PDFs e dados privados de vários alunos
+STRIDE: I, E
+Cenário: Se histórico, cache, contexto ou eventual índice vetorial não for isolado por usuário e material, uma pergunta pode recuperar trechos de outro aluno.
+Impacto: 4 — exposição de dados privados
+Probabilidade: 3 — depende da implementação e não há isolamento definido
+Risco: Alto
+Mitigação: AI-C02, AI-C05
+────────────────────────────────────────
+ID: AI-04
+Elemento: Parser e extração de PDF
+Ativo/ator: VM, worker e disponibilidade
+STRIDE: T, D
+Cenário: PDFs malformados ou excessivamente complexos podem explorar falhas do parser ou consumir memória, CPU e disco. A leitura de PDF adiciona processamento de conteúdo não confiável.
+Impacto: 5 — falha do worker ou impacto em outros serviços
+Probabilidade: 3 — upload de PDFs é uma função existente; isolamento do parser não foi informado
+Risco: Alto
+Mitigação: AI-C06
+────────────────────────────────────────
+ID: AI-05
+Elemento: Inferência
+Ativo/ator: Disponibilidade do StudyHub
+STRIDE: D
+Cenário: Muitas perguntas, PDFs grandes ou gerações longas podem esgotar a capacidade do modelo e competir com os recursos da VM. A infraestrutura de inferência não foi definida.
+Impacto: 3 — lentidão ou indisponibilidade do assistente e, se compartilhar recursos, de outras funções
+Probabilidade: 4 — processamento tende a consumir recursos; limites não definidos
+Risco: Alto
+Mitigação: AI-C07
+────────────────────────────────────────
+ID: AI-06
+Elemento: Runtime, memória e logs da IA
+Ativo/ator: Texto do PDF, perguntas e respostas
+STRIDE: I, R
+Cenário: O conteúdo pode acabar em logs, traces, dumps, cache ou histórico persistente, mesmo com inferência própria. A operação pela equipe reduz a exposição a um fornecedor de IA, mas não elimina os riscos internos de armazenamento e
+  acesso.
+Impacto: 4 — exposição de dados privados
+Probabilidade: 3 — retenção e telemetria ainda não foram definidas
+Risco: Alto
+Mitigação: AI-C08
+────────────────────────────────────────
+ID: AI-07
+Elemento: Resposta exibida ao aluno
+Ativo/ator: Confiança e aprendizado do aluno
+STRIDE: T
+Cenário: O modelo pode responder incorretamente ou inventar uma resposta, inclusive citando trechos que não sustentam a conclusão. O aluno pode confiar na resposta como se estivesse no PDF.
+Impacto: 3 — aprendizado equivocado ou decisão baseada em informação incorreta
+Probabilidade: 4 — respostas imprecisas são um risco inerente ao recurso
+Risco: Alto
+Mitigação: AI-C09
+────────────────────────────────────────
+ID: AI-08
+Elemento: Permissões do worker e runtime do modelo
+Ativo/ator: PDFs e demais serviços internos
+STRIDE: E, I, D
+Cenário: Se o worker ou o runtime do modelo tiver acesso amplo à rede, ao banco, a segredos ou a arquivos locais, uma falha no processamento pode alcançar recursos além do necessário.
+Impacto: 5 — possível impacto em dados e serviços do StudyHub
+Probabilidade: 2 — depende de permissões e isolamento ainda não definidos
+Risco: Alto
+Mitigação: AI-C10
+
+O que precisa mudar no design
+
+Antes de implementar
+
+1. Resolver o acesso aos PDFs. O bucket descrito como público é um risco herdado que afeta diretamente esta feature. Tornar privado o conteúdo que precisa de controle de acesso. A API deve verificar a permissão do aluno antes de entregar o arquivo ao worker; não confiar em IDs ou URLs enviados pelo navegador.
+
+2. Separar extração e inferência da API principal. Executar o parser em worker isolado, com limites de tempo, memória e tamanho. Evitar compartilhar o mesmo processo privilegiado da API. Definir se a inferência usará uma máquina dedicada ou recursos compartilhados; isso ainda não foi informado.
+
+3. Limitar o que o modelo pode acessar. Enviar apenas o texto do PDF autorizado e a pergunta atual. Não incluir anotações, outros materiais ou dados da conta sem necessidade explícita. Por padrão, não dar ao modelo ferramentas, acesso à internet, ao banco ou a comandos.
+
+4. Isolar cada solicitação. Não reutilizar contexto, cache ou resultados entre usuários sem uma chave de isolamento e verificação de permissão. Se o design incluir busca vetorial, cada trecho recuperado também precisa respeitar a autorização do material e ser removido quando o material for excluído.
+
+5. Tratar o PDF como entrada não confiável. As instruções dentro do PDF não podem mudar as permissões do sistema, revelar segredos ou ampliar o contexto recebido pelo modelo. Isso não se resolve só com uma instrução no prompt: a proteção principal é limitar dados, permissões e ferramentas disponíveis.
+
+6. Definir retenção e telemetria. Decidir se perguntas e respostas ficam salvas, por quanto tempo e para qual finalidade. Evitar gravar PDF, texto extraído e conteúdo completo de conversas em logs. Restringir acesso operacional e definir exclusão junto com a conta ou material, conforme a política de produto.
+
+Para a primeira versão
+
+- Limitar tamanho e quantidade de páginas processadas, duração da extração, tokens de entrada e saída, frequência por usuário e tarefas concorrentes.
+- Colocar filas e limites de recursos para que a inferência não derrube a API ou o restante da VM.
+- Exibir respostas como texto não confiável, sem interpretar HTML ou conteúdo ativo vindo do modelo.
+- Pedir que a resposta cite páginas ou trechos do PDF e indicar quando não encontrou evidência suficiente. Isso ajuda o aluno a conferir, mas não garante que a resposta esteja correta.
+- Registrar métricas operacionais sem conteúdo privado e definir como investigar abuso ou falha sem expor PDFs em logs.
+- Controlar versões e origem dos pesos e componentes do modelo; validar atualizações antes de colocá-las em produção.
+
+Prioridade e risco residual
+
+Prioridade antes do lançamento: AI-C01 e AI-C02 — autorização e acesso privado aos PDFs; AI-C06 e AI-C10 — isolamento do processamento e privilégios mínimos. AI-C03 e AI-C05 também precisam estar definidos antes de permitir contexto ou busca entre materiais.
+
+Risco residual: a feature ainda não foi implementada, então não há controles específicos verificados nem redução de risco a contabilizar. Os controles acima são recomendações. Depois de definir onde o modelo será executado, como o texto será armazenado e se haverá índice vetorial, revise principalmente AI-03, AI-05, AI-06 e AI-08.

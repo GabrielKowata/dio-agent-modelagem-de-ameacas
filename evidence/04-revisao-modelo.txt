@@ -1,0 +1,39 @@
+== Teste com a skill: revisão do próprio modelo ==
+
+PROMPT:
+Leia o modelo que você gerou e aponte as premissas que precisam ser confirmadas e as ameaças que ainda não têm mitigação. Seja honesto sobre o que ficou em aberto. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+Revendo a resposta, há uma falha importante: citei AI-C01 a AI-C10, mas não defini esses controles formalmente nem dei a cada um status ou evidência de conclusão. As mitigações apareceram como recomendações de design; nenhuma foi verificada. Portanto, o risco residual da feature continua sem redução demonstrada.
+
+Premissas e decisões a confirmar
+
+- Confirmado por você: o modelo será operado pela própria equipe. Isso não esclarece onde ele rodará — na VM atual, em outra máquina ou em infraestrutura separada.
+- Não confirmado: os PDFs não serão usados para treinamento ou ajuste do modelo. Eu assumi isso.
+- Não confirmado: o modelo não terá ferramentas, acesso à internet, ao banco ou a outros sistemas. Eu assumi isso; se houver ferramentas, o risco de prompt injection aumenta.
+- Não confirmado: cada solicitação usará somente o PDF autorizado e a pergunta atual, sem histórico, anotações ou outros materiais.
+- Não informado: como o PDF será extraído, se haverá OCR, onde o texto temporário ficará e por quanto tempo.
+- Não informado: se haverá histórico de perguntas e respostas, cache, embeddings ou banco vetorial.
+- Não informado: se o assistente estará disponível apenas ao dono do PDF ou também a quem receber um link público.
+- Não informado: volume, limites de uso e recursos disponíveis para inferência.
+- Não informado: telemetria, logs, dependências externas, origem dos pesos do modelo, processo de atualização e resposta a incidente.
+- Hipótese ainda relevante: PDFs podem conter dados pessoais de terceiros, conforme a descrição do StudyHub.
+
+Ameaças com mitigação incompleta ou ainda não implementada
+
+- AI-01 — acesso indevido a PDF: propus checagem de autorização e bucket privado, mas o bucket atual é descrito como público. Não há confirmação de que será tornado privado nem evidência de autorização verificada no caminho API → PDF → worker. É um bloqueio importante antes da feature.
+- AI-02 — prompt injection no PDF: sugeri tratar o arquivo como entrada não confiável e limitar ferramentas e contexto. Isso reduz o impacto, mas não impede o modelo de produzir uma resposta manipulada. Faltou definir como o sistema limita e avalia esse comportamento; prompt injection não se resolve apenas com uma instrução no prompt.
+- AI-03 — vazamento entre alunos: recomendei isolamento de contexto e de eventual índice, mas não defini o mecanismo. Se houver cache, histórico ou embeddings, ainda faltam regras de autorização, isolamento, retenção e exclusão.
+- AI-04 — PDF malicioso ou parser vulnerável: mencionei worker isolado e limites de recursos, mas não especifiquei o grau de isolamento, privilégios mínimos, acesso à rede, atualização do parser ou tratamento de arquivos antes de processá-los. A mitigação está apenas no nível de intenção.
+- AI-05 — esgotamento da inferência: citei filas, limites e concorrência, mas sem valores, dimensionamento, limites por usuário ou comportamento quando a capacidade acabar. A disponibilidade continua sem uma decisão de design validada.
+- AI-06 — exposição em logs e armazenamento: recomendei não registrar conteúdo e definir retenção, mas ainda faltam decisões sobre arquivos temporários, cache, telemetria, quem acessa os dados e como são removidos. “Operado pela própria equipe” não elimina esses riscos.
+- AI-07 — resposta inventada ou incorreta: citações e indicação de incerteza ajudam o aluno a conferir, mas não demonstram que a resposta está correta. Faltou definir como avaliar qualidade, quando o assistente deve se abster e como lidar com respostas sem suporte no PDF. Esse risco permanece mesmo com controles técnicos.
+- AI-08 — comprometimento do runtime ou dos componentes do modelo: sugeri privilégio mínimo e isolamento, mas não defini controles para origem e atualização de pesos e dependências, restrições de rede, proteção de segredos ou resposta a comprometimento.
+
+Também faltou uma ameaça separada para saída do modelo renderizada como conteúdo ativo. Recomendei exibi-la como texto não confiável, mas isso precisa ser confirmado na implementação; sem essa proteção, uma resposta poderia afetar a aplicação que a exibe.
+
+Sobre as notas de risco
+
+As classificações são provisórias. Em particular, as probabilidades de AI-01, AI-02 e AI-07 não vieram de dados do sistema ou testes; são estimativas de design. O local de execução, os controles de acesso e o comportamento do modelo ainda não foram definidos o suficiente para tratá-las como medições.
+
+Em resumo: as recomendações apontam a direção, mas ainda não constituem controles implantados. As decisões mais urgentes são tornar o acesso aos PDFs privado e autorizado, definir o isolamento do processamento e esclarecer se haverá histórico, ferramentas ou compartilhamento de contexto.

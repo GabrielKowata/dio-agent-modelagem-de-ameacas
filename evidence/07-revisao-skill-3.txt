@@ -1,0 +1,16 @@
+== Revisão da skill: rodada 3 ==
+
+PROMPT:
+Leia a versão atual de skills/threat-modeling/SKILL.md e verifique se há contradições restantes entre as quatro classificações de informação, a matriz de risco, o status dos controles e o risco residual. Aponte apenas problemas concretos que ainda precisam ser corrigidos. Não reescreva o arquivo; só critique. Responda no chat, sem criar arquivos.
+
+RESPOSTA:
+Na versão lida, o arquivo lista cinco classificações — Relatado, Verificado, Hipótese, Não informado e Desconhecido — não quatro. Se a intenção é usar quatro, essa divergência de contagem ainda precisa ser resolvida.
+
+Problemas concretos restantes:
+
+- Verificado pode exceder o alcance da evidência (SKILL.md:43–49). Ver um arquivo confirma o que ele declara, mas a instrução manda usar a informação como fato sem limitar esse fato ao documento. Exemplo: a descrição dizer que o bucket é público não verifica a configuração em produção.
+- “Recomendado” e “validar” podem se sobrepor (:121–124). “Recomendado” afirma que o controle não existe; “validar” indica que não se sabe se existe ou funciona. Não há regra para impedir que uma informação “não informada” seja registrada como ausência. Exemplo: Redis é citado para rate limit, mas a cobertura por endpoint não é confirmada.
+- A nota inicial e a residual podem contar controles existentes duas vezes (:90–97, :130). A avaliação inicial considera controles existentes; a residual é calculada depois dos controles existentes e verificados. O arquivo não define se a primeira nota é inerente ou já considera esses controles.
+- O tratamento de controles parciais não exige comprovação da eficácia considerada (:122, :130). “Parcial” exige que a implantação seja observada, e o residual permite contabilizar uma redução parcial, mas não especifica qual parte foi verificada. Exemplo: backup diário observado, sem teste de restauração, não comprova a redução do risco de perda de dados.
+
+A matriz de risco não apresenta contradição interna: as faixas de impacto e probabilidade cobrem as notas de 1 a 5 e correspondem às classificações indicadas.
